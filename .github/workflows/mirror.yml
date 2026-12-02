@@ -94,6 +94,15 @@ jobs:
           Allow: /
           Sitemap: https://ipkorotkov.ru/sitemap.xml
           EOF
+          python3 - <<'PY'
+          from html import escape
+          urls = [x.strip() for x in open("/tmp/mirror-urls.txt", encoding="utf-8") if x.strip()]
+          with open("site/sitemap.xml", "w", encoding="utf-8") as f:
+              f.write('<?xml version="1.0" encoding="UTF-8"?>\\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\\n')
+              for url in urls:
+                  f.write(f"<url><loc>{escape(url)}</loc></url>\\n")
+              f.write("</urlset>\\n")
+          PY
           find site -type f | sort | head -80
           echo "Total files: $(find site -type f | wc -l)"
 
