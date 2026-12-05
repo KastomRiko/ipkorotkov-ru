@@ -2,7 +2,7 @@
 """
 Патч зеркала ipkorotkov.ru (репо ipkorotkov-ru, workflow mirror.yml).
 Запускается в GitHub Actions ПОСЛЕ шага скачивания сайта: python3 scripts/patch_ru.py site/
-Делает 5 вещей:
+Делает 6 вещей:
   1. Чинит битые внутренние ссылки, которые wget портит при конвертации
      (index.html%3Fp=N.html и slug.html -> рабочие адреса).
   2. Вставляет на главную блок "Полезные статьи" (перед копирайтом в футере).
@@ -11,6 +11,8 @@
   5. Создаёт страницу благодарности site/thanks.html (цель формы FormSubmit:
      форма ведёт на https://ipkorotkov.ru/thanks.html, страница обязательна,
      иначе после отправки заявки клиент попадает на 404).
+  6. Переводит английские строки интерфейса на русский (Previous/Next, CATEGORIES,
+     Tags, Search, No responses yet, email в форме комментариев, имя автора admin).
 Идемпотентен: повторный запуск не дублирует блоки.
 """
 import sys, os, re, glob, html
@@ -119,6 +121,44 @@ def insert_after_last_p(text, block):
     j = i + len("</p>")
     return text[:j] + block + text[j:], True
 
+
+# ---------- 6) Перевод английских строк интерфейса (непереведённые строки темы/формы) ----------
+
+UI_TEXT_REPLACEMENTS = [
+    (">Previous</span>", ">Предыдущая</span>"),
+    (">Next</span>", ">Следующая</span>"),
+    (">CATEGORIES:</p>", ">Рубрики:</p>"),
+    (">Tags:</p>", ">Метки:</p>"),
+    ("No responses yet", "Пока нет комментариев"),
+    ('placeholder="Search..."', 'placeholder="Поиск..."'),
+    (">Search</span>", ">Поиск</span>"),
+    ("Ваш адрес email не будет опубликован.", "Ваш адрес электронной почты не будет опубликован."),
+    (">Email <span", ">Электронная почта <span"),
+    ("Сохранить моё имя, email и адрес сайта в этом браузере", "Сохранить моё имя, электронную почту и адрес сайта в этом браузере"),
+    ("Уведомить меня о новых комментариях по email.", "Уведомить меня о новых комментариях по электронной почте."),
+    ("Лента записей автора admin", "Лента записей автора ИП Коротков С.В."),
+    ("admin, Автор в ИП Коротков С.В.", "Автор — ИП Коротков С.В."),
+    ('\\"name\\":\\"admin\\"', '\\"name\\":\\"ИП Коротков С.В.\\"'),
+    ('"name":"admin"', '"name":"ИП Коротков С.В."'),
+    ('\\"caption\\":\\"admin\\"', '\\"caption\\":\\"ИП Коротков С.В.\\"'),
+    ('"caption":"admin"', '"caption":"ИП Коротков С.В."'),
+]
+
+# имя автора "admin" в мета-строке статей и на странице автора
+AUTHOR_RE = re.compile(r'(<a href="(?:\.\./)?index\.html"\s*>\s{0,80})admin(\s*</a>)')
+
+def translate_ui(text, stats):
+    for old, new in UI_TEXT_REPLACEMENTS:
+        n = text.count(old)
+        if n:
+            text = text.replace(old, new)
+            key = "translate:" + old[:30]
+            stats[key] = stats.get(key, 0) + n
+    text, n = AUTHOR_RE.subn(r"\g<1>ИП Коротков С.В.\g<2>", text)
+    if n:
+        stats["translate:author-admin"] = stats.get("translate:author-admin", 0) + n
+    return text
+
 def main(site_dir):
     report = []
     for path in sorted(glob.glob(os.path.join(site_dir, "**", "*.html"), recursive=True)):
@@ -134,6 +174,9 @@ def main(site_dir):
         text, stats = fix_broken_links(text)
         if stats:
             report.append(f"{path}: fixed {stats}")
+
+        # 1b) перевод английских строк интерфейса (везде)
+        text = translate_ui(text, stats)
 
         # 2) страница Услуги не патчим (она наша), только главная и статьи
         name = os.path.basename(path)
