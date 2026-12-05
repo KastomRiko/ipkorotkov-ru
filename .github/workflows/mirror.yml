@@ -106,6 +106,9 @@ jobs:
           find site -type f | sort | head -80
           echo "Total files: $(find site -type f | wc -l)"
 
+      - name: Apply site patches (fix wget-mangled links, add cross-linking, generate /uslugi/)
+        run: python3 scripts/patch_ru.py site/
+
       - name: Publish to GitHub Pages branch
         uses: peaceiris/actions-gh-pages@v4
         with:
