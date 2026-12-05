@@ -2,12 +2,15 @@
 """
 Патч зеркала ipkorotkov.ru (репо ipkorotkov-ru, workflow mirror.yml).
 Запускается в GitHub Actions ПОСЛЕ шага скачивания сайта: python3 scripts/patch_ru.py site/
-Делает 4 вещи:
+Делает 5 вещей:
   1. Чинит битые внутренние ссылки, которые wget портит при конвертации
      (index.html%3Fp=N.html и slug.html -> рабочие адреса).
   2. Вставляет на главную блок "Полезные статьи" (перед копирайтом в футере).
   3. Вставляет в статьи блок "Смотрите также" (после последнего параграфа контента).
   4. Добавляет страницу Услуги (site/uslugi/index.html) и строку в sitemap.xml.
+  5. Создаёт страницу благодарности site/thanks.html (цель формы FormSubmit:
+     форма ведёт на https://ipkorotkov.ru/thanks.html, страница обязательна,
+     иначе после отправки заявки клиент попадает на 404).
 Идемпотентен: повторный запуск не дублирует блоки.
 """
 import sys, os, re, glob, html
@@ -121,7 +124,7 @@ def main(site_dir):
     for path in sorted(glob.glob(os.path.join(site_dir, "**", "*.html"), recursive=True)):
         # нашу страницу Услуг не патчим — она генерируется целиком ниже
         rel = os.path.relpath(path, site_dir).replace(os.sep, "/")
-        if rel == "uslugi/index.html":
+        if rel == "uslugi/index.html" or rel == "thanks.html":
             continue
         with open(path, encoding="utf-8") as f:
             text = f.read()
@@ -172,7 +175,20 @@ def main(site_dir):
                 f.write(page)
             report.append(f"{target}: created services page")
 
-    # 4) sitemap: добавить /uslugi/
+    # 4) страница благодарности (цель _next у формы на главной)
+    thanks_src = os.path.join(os.path.dirname(os.path.abspath(__file__)), "thanks_page.html")
+    thanks_target = os.path.join(site_dir, "thanks.html")
+    if os.path.exists(thanks_src):
+        with open(thanks_src, encoding="utf-8") as f:
+            thanks = f.read()
+        # всегда перезаписываем из шаблона — это генерируемый файл, никаких блоков в него не вносим
+        with open(thanks_target, "w", encoding="utf-8") as f:
+            f.write(thanks)
+        report.append(f"{thanks_target}: created/updated thanks page (form _next target)")
+    else:
+        print(f"WARNING: {thanks_src} not found — thanks.html not created")
+
+    # 5) sitemap: добавить /uslugi/
     sm_path = os.path.join(site_dir, "sitemap.xml")
     if os.path.exists(sm_path):
         with open(sm_path, encoding="utf-8") as f:
